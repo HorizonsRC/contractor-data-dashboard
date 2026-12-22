@@ -170,7 +170,9 @@ body { font-family: Inter, "Segoe UI Variable Text", "Segoe UI", -apple-system, 
 <!-- Chart.js must load before the ArcGIS script. The other way round it registers itself with
      ArcGIS's module loader and window.Chart is never created. -->
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="rules.js"></script>
+<!-- Raise the number after v= whenever rules.js changes. Browsers keep a saved copy, and an old
+     rules.js with a newer page breaks the dashboard. -->
+<script src="rules.js?v=2"></script>
 <script src="https://js.arcgis.com/4.30/"></script>
 <script>
 // ── Settings ────────────────────────────────────────────────────────────────
@@ -368,7 +370,7 @@ require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManage
 
   async function loadTab(t) {
     const raw = {};
-    const lookup = fetch("bios_species_lookup.json").then(r => { if (!r.ok) throw new Error("the species names file is missing"); return r.json(); });
+    const lookup = fetch("bios_species_lookup.json", { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error("the species names file is missing"); return r.json(); });
     await Promise.all([lookup, ...Object.entries(t.layers).map(async ([key, id]) => {
       const layer = new FeatureLayer({ url: `${SERVICES}${t.service}/FeatureServer/${id}` });
       await layer.load();

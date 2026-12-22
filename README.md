@@ -38,6 +38,9 @@ The page loads ArcGIS Maps SDK for JavaScript 4.30 and Chart.js 4.4.0 from the w
 GitHub Pages publishes the `docs` folder of the `main` branch. Anything pushed to `main` goes live at
 https://horizonsrc.github.io/contractor-data-dashboard/ shortly afterwards.
 
+When `docs/rules.js` changes, raise the number in `rules.js?v=` in `docs/index.html`. Otherwise browsers
+can pair the new page with an old saved copy of the rules.
+
 If that address changes, update the redirect URL on the Developer credentials item.
 
 ## Tests
