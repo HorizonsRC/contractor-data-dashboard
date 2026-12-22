@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Contractor Data Dashboard</title>
+<link id="esri-theme" rel="stylesheet" href="https://js.arcgis.com/4.30/esri/themes/light/main.css">
+<script>
+// Light or dark mode: remembered in this browser, light until someone switches. Set here so the page doesn't flash.
+function setTheme(theme) {
+  const root = document.documentElement, dark = theme === "dark";
+  root.dataset.theme = dark ? "dark" : "light";
+  root.classList.toggle("calcite-mode-dark", dark);
+  const css = document.getElementById("esri-theme"), href = css.href.replace(/themes\/(light|dark)\//, `themes/${root.dataset.theme}/`);
+  if (css.href !== href) css.href = href;
+}
+try { setTheme(localStorage.getItem("contractor-data-theme")); } catch { setTheme("light"); }
+</script>
+<!--
+  Contractor Data dashboard: replaces the Experience Builder app of the same name.
+  This page holds no records. They load live from ArcGIS Online after a Horizons sign-in, and
+  who can see them is controlled by how the layers are shared there.
+  Do not add records, site names or locations here: this repo is public.
+-->
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  /* Same look as the RPMP iNaturalist dashboard */
+  --primary: #1c6296; --header: linear-gradient(90deg, #273747 0%, #28567a 55%, #2874a8 100%);   /* starts at Horizons navy */
+  --bg: #f6f8fb; --surface: #ffffff; --soft: #f6f8fb; --border: #e1e6eb; --text: #182433; --muted: #53606f; --faint: #647080;
+  --accent-bg: #e3eff8; --input-border: #d3dae1; --shadow: 0 2px 4px rgba(24,36,51,.04); color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --primary: #7cc0ec; --bg: #141a21; --surface: #1d252f; --soft: #27313d; --border: #323e4b; --text: #e6ebf0; --muted: #b3bec9; --faint: #9aa7b5;
+  --accent-bg: #1f394e; --input-border: #465463; --shadow: 0 2px 4px rgba(0,0,0,.2); color-scheme: dark;
+}
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body { font-family: Inter, "Segoe UI Variable Text", "Segoe UI", -apple-system, Helvetica, Arial, sans-serif; font-size: 14px;
+       color: var(--text); background: var(--bg); display: flex; flex-direction: column; overflow: hidden; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.top :focus-visible { outline-color: #fff; outline-offset: -3px; }
+
+/* ── Header and tabs ── */
+.top { background: var(--header); color: #fff; padding: 0 28px; min-height: 62px; display: flex; align-items: stretch; gap: 40px; flex-shrink: 0; }
+.top > div:first-child { align-self: center; }
+.org { font-size: 12px; }
+.title { font-size: 19px; font-weight: 600; letter-spacing: -.2px; line-height: 1.25; }
+.tabs { display: flex; gap: 6px; flex: 1; }
+.tab { position: relative; font: inherit; font-weight: 500; padding: 0 14px; cursor: pointer; color: #fff; background: none; border: 0; }
+.tab::after { content: ""; position: absolute; left: 6px; right: 6px; bottom: 0; height: 3px; background: #fff; transform: scaleX(0); transition: transform .2s; }
+.tab:hover { background: rgba(255,255,255,.08); }
+.tab[aria-selected="true"] { font-weight: 600; }
+.tab[aria-selected="true"]::after { transform: scaleX(1); }
+.top-right { align-self: center; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; font-size: 12px; flex-shrink: 0; }
+.top-right .row { display: flex; gap: 8px; }
+.top-right button { font: inherit; font-weight: 500; color: #fff; background: rgba(20,32,44,.22); border: 1px solid rgba(255,255,255,.45); border-radius: 6px; padding: 3px 11px; cursor: pointer; }
+.top-right button:hover { background: rgba(20,32,44,.42); }
+
+#status { position: fixed; top: 84px; left: 50%; transform: translateX(-50%); z-index: 20; max-width: 90%;
+          background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 10px 18px; box-shadow: 0 6px 24px rgba(24,36,51,.18); }
+#status:empty { display: none; }
+
+/* ── Filters ── */
+#filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; padding: 12px 28px; background: var(--surface); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.field { display: flex; flex-direction: column; gap: 3px; flex: 1 1 130px; max-width: 220px; min-width: 0; }
+.field label { font-size: 12px; color: var(--muted); }
+.field select, .field input { font: inherit; font-size: 13px; padding: 6px 8px; width: 100%; color: var(--text); background: var(--surface); border: 1px solid var(--input-border); border-radius: 6px; }
+.field .on { border-color: var(--primary); background: var(--accent-bg); font-weight: 600; }
+#reset { font: inherit; font-size: 12.5px; font-weight: 600; padding: 7px 14px; border-radius: 6px; cursor: pointer; border: 1px solid var(--primary); color: var(--primary); background: var(--surface); }
+#reset:disabled { opacity: .4; cursor: default; }
+#filter-note { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+
+/* ── Totals and charts ── */
+#view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+#board { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 28px 24px; }
+#kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.kpi, .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }
+.kpi { padding: 12px 16px; }
+.kpi-lbl { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.kpi-val { font-size: 25px; font-weight: 600; line-height: 1.2; letter-spacing: -.4px; white-space: nowrap; }
+.kpi-val small { font-size: 13px; font-weight: 500; color: var(--faint); letter-spacing: 0; }
+#charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 340px; gap: 16px; }
+.card { display: flex; flex-direction: column; min-width: 0; padding: 12px 16px; }
+.card.tall { grid-row: span 2; }
+.card-hd { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
+.card-hd h2 { font-size: 15px; font-weight: 600; }
+.card-hd p { font-size: 12.5px; color: var(--faint); }
+.card-hd button { font: inherit; font-size: 12px; color: var(--muted); background: none; border: 1px solid var(--input-border); border-radius: 6px; padding: 4px 9px; cursor: pointer; white-space: nowrap; }
+.card-hd button:hover { background: var(--soft); }
+.plot { flex: 1; min-height: 0; position: relative; }
+.empty { display: grid; place-items: center; height: 100%; color: var(--faint); font-size: 13px; }
+
+/* ── Help ── */
+#help { margin: auto; width: min(680px, 92vw); max-height: 86vh; border: 0; border-radius: 12px; box-shadow: 0 16px 60px rgba(0,0,0,.35); color: var(--text); background: var(--surface); }
+#help::backdrop { background: rgba(10,30,26,.55); }
+.help-hd { position: sticky; top: 0; background: var(--surface); border-bottom: 1px solid var(--border); padding: 14px 22px; display: flex; justify-content: space-between; align-items: center; }
+.help-hd h2 { font-size: 18px; font-weight: 600; }
+.help-hd button { font: inherit; font-size: 20px; line-height: 1; color: var(--muted); background: none; border: 0; cursor: pointer; padding: 2px 6px; }
+.help-body { padding: 14px 24px 22px; line-height: 1.55; }
+.help-body h3 { font-size: 15px; font-weight: 600; margin: 16px 0 4px; }
+
+@media (max-width: 900px) {
+  .top { flex-wrap: wrap; gap: 10px; padding: 12px 16px 0; }
+  .tabs { flex: 1 0 100%; order: 3; }
+  .tab { padding: 9px 10px 12px; }
+  .top-right { margin-left: auto; }
+  #view { overflow-y: auto; }
+  #filters, #board { padding-left: 16px; padding-right: 16px; }
+  #board { flex: none; overflow: visible; }
+  #charts { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div>
+    <div class="org">Horizons Regional Council</div>
+    <div class="title">Contractor Data</div>
+  </div>
+  <nav class="tabs" role="tablist" aria-label="Programme area">
+    <button class="tab" role="tab" data-tab="bios" aria-selected="true">Biosecurity Pest Plants</button>
+    <button class="tab" role="tab" data-tab="biod" aria-selected="false">Biodiversity</button>
+  </nav>
+  <div class="top-right">
+    <span id="updated"></span>
+    <span class="row"><button id="theme-btn">Light / dark</button><button id="help-btn">Help</button><button id="signout" hidden>Sign out</button></span>
+  </div>
+</header>
+
+<dialog id="help" aria-labelledby="help-title">
+  <div class="help-hd"><h2 id="help-title">How to use this dashboard</h2><button id="help-close" aria-label="Close help">&times;</button></div>
+  <div class="help-body">
+    <p>This dashboard shows pest control work recorded by contractors. Figures are read live from ArcGIS Online when you open a tab. Reload the page to get the latest records.</p>
+    <h3>Filters</h3>
+    <p>Filters change every total and chart on the tab. Charts that run across years ignore the financial year filter, so you can still see the trend. Each tab remembers its own filters.</p>
+    <h3>Biosecurity Pest Plants</h3>
+    <p>Covers the Eradication and Progressive Containment programmes only. Aerial surveys are left out of plants controlled, because they record plants seen rather than controlled.</p>
+    <h3>Biodiversity</h3>
+    <p>Animals controlled includes counts that contractors typed into their track comments.</p>
+    <h3>Saving a chart</h3>
+    <p>Click <b>PNG</b> on a chart to download it as an image. The filters you have set are printed under its title.</p>
+  </div>
+</dialog>
+
+<div id="status" role="status">Signing in…</div>
+
+<main id="view" hidden>
+  <section id="filters" aria-label="Filters"></section>
+  <div id="board">
+    <section id="kpis" aria-label="Totals"></section>
+    <section id="charts" aria-label="Charts"></section>
+  </div>
+</main>
+
+<!-- Chart.js must load before the ArcGIS script. The other way round it registers itself with
+     ArcGIS's module loader and window.Chart is never created. -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="rules.js"></script>
+<script src="https://js.arcgis.com/4.30/"></script>
+<script>
+// ── Settings ────────────────────────────────────────────────────────────────
+// Client ID from this page's own Developer credentials item in ArcGIS Online. Not a secret.
+// The item's redirect URL must be this page's GitHub Pages address.
+const APP_ID     = "4pO7YzxLPWoGPKAy";
+const PORTAL_URL = "https://horizonsrc.maps.arcgis.com";
+const SHARING    = PORTAL_URL + "/sharing";
+const SERVICES   = "https://services1.arcgis.com/VuN78wcRdq1Oj69W/arcgis/rest/services/";
+
+const FILTERS = {
+  year: ["Financial year", "All years"], contractor: ["Contractor", "All contractors"], area: ["Operating area", "All areas"],
+  site: ["Site", "All sites"], species: ["Species", "All species"], programme: ["Programme", "All programmes"],
+  activity: ["Activity type", "All activities"], age: ["Age class", "All ages"], baseSite: ["Base site ID", "Type to search"]
+};
+
+// Each chart: get(summary) returns { labels, series: [{ name, values, classes? }] }.
+const byYear = key => s => ({ labels: s.years, series: [{ name: "", values: s[key] }] });
+const SHARED_CHARTS = {
+  age:      { id: "age", title: "Plants controlled by age class", sub: "Adult, juvenile and seedling", kind: "column", axis: "Plants controlled", get: s => s.age },
+  distance: { id: "distance", title: "Distance covered by contractor", sub: "Kilometres, split by financial year", kind: "bar", axis: "Distance (km)", unit: " km", colours: "year", allYears: true, get: s => s.distance },
+  effort:   { id: "effort", title: "Effort over time", sub: "Length of control tracks recorded each year", kind: "line", axis: "Distance (km)", unit: " km", colour: "green", allYears: true, get: byYear("effort") },
+  plants:   { id: "plants", title: "Plants controlled over time", sub: "Total recorded each year", kind: "line", axis: "Plants controlled", colour: "orange", allYears: true, get: byYear("plantsByYear") }
+};
+
+const TABS = {
+  bios: {
+    name: "Biosecurity Pest Plants", rules: Rules.bios, service: "Biosecurity_Pest_Plants_Contractor_Data",
+    layers: { ground_points: 0, ground_lines: 1, aerial_points: 2, aerial_lines: 3, aerial_polygons: 4 },
+    filters: ["year", "contractor", "area", "species", "programme", "baseSite", "age"],
+    kpis: [["sites", "Sites worked"], ["km", "Distance covered", "km"], ["plants", "Plants controlled"], ["area", "Area controlled", "m²"],
+           ["species", "Pest plant species"], ["contractors", "Contractors"], ["areas", "Operating areas"]],
+    charts: [
+      { id: "species", title: "Plants controlled by species", sub: "Orange: Eradication. Green: Progressive Containment. Grey: all other species", kind: "bar", axis: "Plants controlled", colours: "class", tall: true, get: s => s.species },
+      SHARED_CHARTS.age, SHARED_CHARTS.effort, SHARED_CHARTS.distance, SHARED_CHARTS.plants,
+      { id: "trend", title: "Sites worked over time", sub: "Different sites with control recorded each year", kind: "line", axis: "Sites", colour: "blue", allYears: true, get: byYear("sitesByYear") },
+      { id: "area", title: "Plants controlled by operating area", sub: "Split by programme", kind: "bar", axis: "Plants controlled", colours: "programme", get: s => s.byArea }
+    ],
+    note: f => [f.age && "Tracks don't record age class, so distance and effort aren't affected by it.",
+                f.baseSite && "Tracks don't record a base site ID, so distance and effort show nothing for a single site."]
+  },
+  biod: {
+    name: "Biodiversity", rules: Rules.biod, service: "Biodiversity_Contractor_Data",
+    layers: { points: 1, tracks: 2 },
+    filters: ["year", "contractor", "site", "species", "programme", "activity", "age"],
+    kpis: [["sites", "Sites worked"], ["km", "Distance covered", "km"], ["plants", "Plants controlled"], ["animals", "Animals controlled"],
+           ["area", "Area controlled", "m²"], ["species", "Pest plant species"], ["contractors", "Contractors"]],
+    charts: [
+      { id: "species", title: "Plants controlled by species", sub: "Top 15 species, the rest grouped", kind: "bar", axis: "Plants controlled", colours: "class", tall: true, get: s => s.species },
+      SHARED_CHARTS.age, SHARED_CHARTS.effort, SHARED_CHARTS.distance, SHARED_CHARTS.plants,
+      { id: "trend", title: "Pest plant species over time", sub: "Different species recorded each year", kind: "line", axis: "Species", colour: "blue", allYears: true, get: byYear("speciesByYear") },
+      { id: "animals", title: "Animals controlled by species", kind: "bar", axis: "Animals controlled", colours: "year", get: s => s.animals,
+        sub: s => s.animalNote.records ? `${fmt(s.animalNote.count)} animals, ${fmt(s.animalNote.km)} km of animal control tracks, ${s.animalNote.contractors} contractor${s.animalNote.contractors === 1 ? "" : "s"}` : "No animal records for these filters" }
+    ],
+    note: f => [(f.species || f.age) && "Tracks don't record species or age class, so distance, effort, sites and contractors still include all matching tracks."]
+  }
+};
+
+// ── Chart colours ───────────────────────────────────────────────────────────
+const YEAR_COLOURS = { "20-21": "#5E8FD0", "21-22": "#77B484", "22-23": "#DF6B35", "23-24": "#DBCF4E", "24-25": "#41546D", "25-26": "#8257C2", "26-27": "#2A9D9A" };
+const CLASS_COLOURS = { "Eradication": "#DF6B35", "PC-Mapped": "#77B484", "Progressive Containment": "#77B484", "Species": "#5E8FD0", "Other": "#A3AEBA" };
+const LINE_COLOURS = { blue: "#5E8FD0", orange: "#DF6B35", green: "#3B8763" };
+const LIGHT = { text: "#182433", muted: "#53606f", grid: "#e1e6eb", surface: "#ffffff" };
+const DARK  = { text: "#e6ebf0", muted: "#b3bec9", grid: "#323e4b", surface: "#1d252f" };
+const yearColour = (y, T) => y === "24-25" && T === DARK ? "#93A9C6" : YEAR_COLOURS[y] || "#9aa5b1";   // navy is too dark on a dark page
+const FONT = 'Inter, "Segoe UI", Arial, sans-serif';
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmt = n => Math.round(n).toLocaleString("en-NZ");
+const setStatus = msg => { $("status").textContent = msg || ""; };
+
+// Totals at the end of horizontal bars.
+const barTotals = (unit, T) => ({ id: "barTotals", afterDatasetsDraw(chart) {
+  const { ctx, data } = chart, last = chart.getDatasetMeta(data.datasets.length - 1);
+  ctx.save(); ctx.font = `600 11px ${FONT}`; ctx.fillStyle = T.muted; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+  last?.data.forEach((bar, i) => {
+    const total = data.datasets.reduce((s, d) => s + (Number(d.data[i]) || 0), 0);
+    if (total) ctx.fillText(fmt(total) + unit, bar.x + 6, bar.y);
+  });
+  ctx.restore();
+} });
+
+// Chart.js settings for one chart. T = colours for a light or dark page.
+function chartConfig(c, { labels, series }, T) {
+  const unit = c.unit || "", bar = c.kind === "bar", line = c.kind === "line", stackedBars = series.length > 1 || c.colours === "year";
+  const datasets = series.map(s => {
+    if (line) { const col = LINE_COLOURS[c.colour]; return { label: s.name, data: s.values, borderColor: col, backgroundColor: col + "22", pointBackgroundColor: col, borderWidth: 2, pointRadius: 4, tension: .25, fill: true }; }
+    const col = c.colours === "year" ? yearColour(s.name, T) : c.colours === "programme" ? CLASS_COLOURS[s.name] : s.classes ? s.classes.map(k => CLASS_COLOURS[k]) : LINE_COLOURS.blue;
+    return { label: s.name, data: s.values, backgroundColor: col, borderWidth: 0, borderRadius: stackedBars ? 0 : 3 };
+  });
+  const ticks = { color: T.muted, font: { family: FONT, size: 11 } };
+  const values = { beginAtZero: true, stacked: stackedBars, grid: { color: T.grid }, ticks: { ...ticks, precision: 0 },
+                   title: { display: true, text: c.axis, color: T.muted, font: { family: FONT, size: 11 } } };
+  const names = { stacked: stackedBars, grid: { display: false }, ticks: { ...ticks, color: T.text, autoSkip: false } };
+  return {
+    type: line ? "line" : "bar", data: { labels, datasets },
+    options: {
+      indexAxis: bar ? "y" : "x", responsive: true, maintainAspectRatio: false, animation: false,
+      layout: { padding: { right: bar ? 72 : 8 } },
+      interaction: { mode: line ? "index" : "nearest", intersect: !line },
+      scales: bar ? { x: values, y: names } : { x: names, y: values },
+      plugins: {
+        legend: { display: stackedBars, position: "bottom", labels: { color: T.text, boxWidth: 12, padding: 12, font: { family: FONT, size: 11 } } },
+        tooltip: { callbacks: { label: i => (i.dataset.label ? i.dataset.label + ": " : "") + fmt(bar ? i.parsed.x : i.parsed.y) + unit } }
+      }
+    },
+    plugins: bar ? [barTotals(unit, T)] : []
+  };
+}
+
+require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManager", "esri/layers/FeatureLayer"],
+(esriConfig, OAuthInfo, esriId, FeatureLayer) => {
+
+  esriConfig.portalUrl = PORTAL_URL;
+
+  // Per tab: filter choices, the loaded records (a promise, so they only load once) and the last summary.
+  const state = {};
+  for (const k in TABS) state[k] = { f: {}, loading: null, data: null, summary: null };
+  let current = null, drawn = [];
+
+  $("theme-btn").addEventListener("click", () => {
+    const theme = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    setTheme(theme);
+    try { localStorage.setItem("contractor-data-theme", theme); } catch { /* storage blocked: applies until reload */ }
+    if (state[current]?.summary) drawCharts();
+  });
+  $("help-btn").addEventListener("click", () => $("help").showModal());
+  $("help-close").addEventListener("click", () => $("help").close());
+  $("help").addEventListener("click", e => { if (e.target === $("help")) $("help").close(); });
+
+  start().catch(err => { console.error(err); setStatus("Could not load the dashboard: " + (err.message || err)); });
+
+  async function start() {
+    if (!APP_ID) {
+      setStatus("Sign-in is not set up yet: this page needs its own ArcGIS Online developer credentials (APP_ID).");
+      return;
+    }
+    esriId.registerOAuthInfos([new OAuthInfo({ appId: APP_ID, portalUrl: PORTAL_URL, popup: false })]);
+    let cred;
+    try { cred = await esriId.checkSignInStatus(SHARING); }
+    catch { cred = await esriId.getCredential(SHARING); }   // goes to the Horizons sign-in page and back
+
+    $("signout").title = "Signed in as " + cred.userId;
+    $("signout").hidden = false;
+    $("signout").addEventListener("click", () => { esriId.destroyCredentials(); location.reload(); });
+
+    document.querySelectorAll(".tab").forEach(b => b.addEventListener("click", () => { location.hash = b.dataset.tab; }));
+    window.addEventListener("hashchange", () => showTab(tabFromHash()));
+    showTab(tabFromHash());
+  }
+
+  const tabFromHash = () => { const t = location.hash.slice(1); return t in TABS ? t : "bios"; };
+
+  // ── Tabs and loading ──────────────────────────────────────────────────────
+  async function showTab(tab) {
+    if (tab === current && state[tab].data) return;
+    current = tab;
+    const t = TABS[tab], s = state[tab];
+    document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+    document.title = t.name + " · Contractor Data";
+    $("view").hidden = true;
+    $("updated").textContent = "";
+    setStatus(`Loading ${t.name} records…`);
+    try {
+      s.data = await (s.loading ||= loadTab(t));
+      if (current !== tab) return;   // moved to the other tab while loading
+      setStatus("");
+      $("view").hidden = false;
+      $("updated").textContent = "Read live at " + s.data.readAt;
+      buildFilters();
+      buildCards();
+      refresh();
+    } catch (err) {
+      console.error(err);
+      s.loading = null;   // so clicking the tab again retries
+      if (current !== tab) return;
+      const denied = /permission|not.?authori[sz]ed|access|403|499/i.test(`${err.name} ${err.message} ${err.details?.httpStatus || ""}`);
+      setStatus(denied ? `You're signed in, but your account can't open the ${t.name} records. Ask the dashboard owner for access.`
+                       : `Could not load ${t.name}: ${err.message || err}`);
+    }
+  }
+
+  async function loadTab(t) {
+    const raw = {};
+    const lookup = fetch("bios_species_lookup.json").then(r => { if (!r.ok) throw new Error("the species names file is missing"); return r.json(); });
+    await Promise.all([lookup, ...Object.entries(t.layers).map(async ([key, id]) => {
+      const layer = new FeatureLayer({ url: `${SERVICES}${t.service}/FeatureServer/${id}` });
+      await layer.load();
+      raw[key] = await queryAll(layer, t.rules.fields[key], t.rules.exactFields);
+    })]);
+    const data = t.rules.prepare(raw, await lookup);
+    data.readAt = new Date().toLocaleTimeString("en-NZ", { hour: "numeric", minute: "2-digit" });
+    return data;
+  }
+
+  // Every record in a layer, without shapes and with only the fields asked for. Read a page at a
+  // time, a few pages at once, then checked against the layer's own count so none are missed.
+  async function queryAll(layer, wanted, exact) {
+    const have = new Set(layer.fields.map(f => f.name)), missing = wanted.filter(n => !have.has(n));
+    if (exact && missing.length) throw new Error(`the layer "${layer.title}" has no field called ${missing.join(", ")}`);
+    const outFields = [layer.objectIdField, ...wanted.filter(n => have.has(n))];
+    const total = await layer.queryFeatureCount({ where: "1=1" });
+    const size = Math.min(2000, layer.capabilities?.query?.maxRecordCount || 1000);
+    const queue = Array.from({ length: Math.ceil(total / size) }, (_, i) => i), pages = [];
+    const worker = async () => {
+      while (queue.length) {
+        const i = queue.shift();
+        const res = await layer.queryFeatures({ where: "1=1", outFields, returnGeometry: false, orderByFields: [layer.objectIdField], start: i * size, num: size });
+        pages[i] = res.features.map(f => f.attributes);
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    const rows = pages.flat();
+    if (rows.length !== total) throw new Error(`"${layer.title}" returned ${fmt(rows.length)} of ${fmt(total)} records. Reload the page to try again`);
+    return rows;
+  }
+
+  // ── Filters ───────────────────────────────────────────────────────────────
+  function buildFilters() {
+    const t = TABS[current], s = state[current], options = t.rules.options(s.data);
+    $("filters").innerHTML = t.filters.map(key => {
+      const [label, all] = FILTERS[key], list = options[key].map(o => `<option value="${esc(o.value)}">${key === "baseSite" ? "" : esc(o.text)}</option>`).join("");
+      return `<div class="field"><label for="f-${key}">${label}</label>` + (key === "baseSite"
+        ? `<input id="f-${key}" list="f-${key}-list" placeholder="${all}" autocomplete="off"><datalist id="f-${key}-list">${list}</datalist>`
+        : `<select id="f-${key}"><option value="">${all}</option>${list}</select>`) + `</div>`;
+    }).join("") + `<button id="reset">Clear filters</button><p id="filter-note"></p>`;
+    for (const key of t.filters) {
+      $("f-" + key).value = s.f[key] || "";
+      $("f-" + key).addEventListener("input", e => { s.f[key] = e.target.value; refresh(); });
+    }
+    $("reset").addEventListener("click", () => {
+      s.f = {};
+      for (const key of t.filters) $("f-" + key).value = "";
+      refresh();
+    });
+  }
+
+  // The filters in words, for chart images. Charts across years leave out the financial year.
+  function filterText(allYears) {
+    const s = state[current];
+    return TABS[current].filters.filter(k => s.f[k] && !(allYears && k === "year"))
+      .map(k => k === "baseSite" ? "Site " + s.f[k] : $("f-" + k).selectedOptions[0].text).join(" · ") || "All records";
+  }
+
+  // ── Totals and charts ─────────────────────────────────────────────────────
+  function refresh() {
+    const t = TABS[current], s = state[current];
+    s.summary = t.rules.summarise(s.data, s.f);
+    for (const key of t.filters) $("f-" + key).classList.toggle("on", !!s.f[key]);
+    $("reset").disabled = !t.filters.some(k => s.f[k]);
+    $("filter-note").textContent = t.note(s.f).filter(Boolean).join(" ");
+    $("filter-note").hidden = !$("filter-note").textContent;
+    $("kpis").innerHTML = t.kpis.map(([key, label, unit]) => {
+      const v = s.summary.kpis[key];
+      return `<div class="kpi"><div class="kpi-lbl">${label}</div><div class="kpi-val">${key === "area" && !v ? "–" : fmt(v) + (unit ? ` <small>${unit}</small>` : "")}</div></div>`;
+    }).join("");
+    drawCharts();
+  }
+
+  function buildCards() {
+    $("charts").innerHTML = TABS[current].charts.map(c =>
+      `<article class="card${c.tall ? " tall" : ""}"><div class="card-hd"><div><h2>${c.title}</h2><p id="sub-${c.id}"></p></div>` +
+      `<button data-png="${c.id}" aria-label="Save ${c.title} as an image">PNG</button></div><div class="plot" id="plot-${c.id}"></div></article>`).join("");
+    $("charts").querySelectorAll("[data-png]").forEach(b => b.addEventListener("click", () => savePng(b.dataset.png)));
+  }
+
+  const hasValues = d => d.labels.length && d.series.some(x => x.values.some(v => v));
+  const subText = (c, s) => typeof c.sub === "function" ? c.sub(s) : c.sub;
+
+  function drawCharts() {
+    const s = state[current].summary, T = document.documentElement.dataset.theme === "dark" ? DARK : LIGHT;
+    drawn.forEach(c => c.destroy());
+    drawn = [];
+    for (const c of TABS[current].charts) {
+      const d = c.get(s), plot = $("plot-" + c.id);
+      $("sub-" + c.id).textContent = subText(c, s);
+      document.querySelector(`[data-png="${c.id}"]`).disabled = !hasValues(d);
+      if (!hasValues(d)) { plot.innerHTML = `<div class="empty">Nothing recorded for these filters.</div>`; continue; }
+      plot.innerHTML = `<canvas role="img" aria-label="${esc(c.title)}"></canvas>`;
+      drawn.push(new Chart(plot.firstChild, chartConfig(c, d, T)));
+    }
+  }
+
+  // Draws a separate copy of the chart, always in light colours, with the title and filters on it.
+  function savePng(id) {
+    const c = TABS[current].charts.find(x => x.id === id), s = state[current].summary, d = c.get(s);
+    const cfg = chartConfig(c, d, LIGHT), canvas = document.createElement("canvas");
+    canvas.width = 1100;
+    canvas.height = c.kind === "bar" ? Math.max(560, d.labels.length * 26 + 180) : 560;
+    Object.assign(cfg.options, { responsive: false, devicePixelRatio: 2 });
+    cfg.options.layout.padding = { top: 16, bottom: 16, left: 20, right: cfg.options.layout.padding.right + 12 };
+    cfg.options.plugins.title = { display: true, align: "start", text: `${TABS[current].name}: ${c.title}`, color: LIGHT.text, font: { family: FONT, size: 18, weight: 600 } };
+    cfg.options.plugins.subtitle = { display: true, align: "start", text: filterText(c.allYears), color: LIGHT.muted, padding: { bottom: 14 }, font: { family: FONT, size: 13 } };
+    cfg.plugins.push({ id: "background", beforeDraw(chart) { chart.ctx.save(); chart.ctx.fillStyle = "#fff"; chart.ctx.fillRect(0, 0, chart.width, chart.height); chart.ctx.restore(); } });
+    const chart = new Chart(canvas, cfg), a = document.createElement("a");
+    a.href = chart.toBase64Image();
+    a.download = `${TABS[current].name} - ${c.title}.png`;
+    a.click();
+    chart.destroy();
+  }
+});
+</script>
+</body>
+</html>

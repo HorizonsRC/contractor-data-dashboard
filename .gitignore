@@ -1,0 +1,27 @@
+# --- Real settings: never commit ---
+config.py
+.env
+
+# --- Contractor records: never commit, this repo is public ---
+Data/
+*dashboard_data.json
+*_itemID_*.json
+*.csv
+*.xlsx
+*.geojson
+*.gdb/
+
+# --- Run logs (the folder itself is kept with .gitkeep) ---
+logs/*
+!logs/.gitkeep
+*.log
+
+# --- Python cache ---
+__pycache__/
+*.py[cod]
+
+# --- Editor, Claude Code and Windows files ---
+.vscode/
+.claude/
+Thumbs.db
+desktop.ini
