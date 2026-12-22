@@ -76,7 +76,74 @@ body { font-family: Inter, "Segoe UI Variable Text", "Segoe UI", -apple-system, 
 /* Map on the left, totals and charts scrolling beside it, so a filter shows its effect on both at once */
 #work { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(400px, 45%) minmax(0, 1fr); }
 #map-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--border); background: var(--surface); }
-#map { flex: 1; min-height: 0; }
+#map-pane { position: relative; }
+#map { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+/* Shows or hides the totals and charts */
+#board-btn { position: absolute; right: 0; top: 50%; transform: translateY(-50%); z-index: 4; writing-mode: vertical-rl; font: inherit; font-size: 12.5px; font-weight: 600;
+             padding: 14px 6px; cursor: pointer; color: var(--text); background: var(--surface); border: 1px solid var(--input-border); border-right: 0; border-radius: 8px 0 0 8px; }
+#board-btn:hover { background: var(--accent-bg); }
+@media (min-width: 901px) {
+  #work.map-only { grid-template-columns: minmax(0, 1fr); }
+  #work.map-only #board { display: none; }
+}
+
+/* Legend: only what is showing on the map */
+#legend { width: 270px; max-height: 60vh; overflow-y: auto; padding: 12px 14px; font-size: 13px; color: var(--text); background: var(--surface); }
+#legend h2 { font-size: 13px; font-weight: 600; margin: 12px 0 5px; }
+#legend h2:first-child { margin-top: 0; }
+.lg-row { display: flex; align-items: center; gap: 8px; margin: 4px 0; line-height: 1.2; }
+.lg-row > span:nth-child(2) { flex: 1; min-width: 0; }
+.lg-row > span:nth-child(3) { color: var(--muted); font-variant-numeric: tabular-nums; }
+.lg-sw { flex: 0 0 20px; min-height: 16px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+
+/* Print map: button and preview bar over the map, dashed outline of the area that prints */
+#print-btn { font: inherit; font-size: 13px; font-weight: 600; padding: 7px 13px; cursor: pointer; color: var(--text); background: var(--surface); border: 1px solid var(--input-border); border-radius: 6px; }
+#print-btn:hover { background: var(--soft); }
+#print-bar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 5; width: max-content; max-width: calc(100% - 130px); display: flex; flex-wrap: wrap; align-items: center;
+             gap: 8px 10px; padding: 8px 10px 8px 16px; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 6px 24px rgba(24,36,51,.3); }
+#print-bar button { font: inherit; font-weight: 600; padding: 5px 14px; border-radius: 6px; cursor: pointer; border: 1px solid var(--primary); }
+#print-bar button:disabled { opacity: .5; cursor: default; }
+#print-go { background: var(--primary); color: var(--surface); }
+#print-cancel { background: var(--surface); color: var(--primary); }
+#print-frame { position: absolute; pointer-events: none; outline: 2px dashed #fff; box-shadow: 0 0 0 9999px rgba(0,0,0,.4); }
+
+/* Printed page: Horizons A4 landscape map template, same as the RPMP iNaturalist map. Always black
+   on white. Zero page margin stops the browser adding its own header and footer. */
+#print-sheet { display: none; grid-template-rows: minmax(0,1fr) 16mm 5mm; width: 297mm; height: 209mm; padding: 5mm; overflow: hidden;
+               font-family: Calibri, Carlito, "Segoe UI", sans-serif; color: #000; background: #fff; color-scheme: light; }
+#print-sheet.measure { display: grid; position: fixed; left: -500mm; top: 0; visibility: hidden; }   /* off-screen, to check the legend fits */
+@page { size: A4 landscape; margin: 0; }
+@media print {
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.printing { display: block; height: auto; overflow: visible; background: #fff; }
+  body.printing > :not(#print-sheet) { display: none !important; }
+  body.printing #print-sheet { display: grid; }
+}
+.ps-frame { display: grid; grid-template-columns: 1fr 62mm; grid-template-rows: minmax(0,1fr); min-height: 0; border: 0.5pt solid #000; }
+.ps-map { min-width: 0; min-height: 0; overflow: hidden; }
+.ps-map img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ps-side { --row: 9pt; --gap: 1mm; min-height: 0; overflow: hidden; border-left: 0.5pt solid #000; padding: 3mm; font-size: var(--row); display: flex; flex-direction: column; }
+.ps-side > * { flex-shrink: 0; }
+.ps-side.tight { --row: 7.5pt; --gap: 0.3mm; }
+.ps-side h2 { font-size: 10pt; font-weight: 700; margin: 3mm 0 1mm; }
+.ps-side.tight h2 { font-size: 9pt; margin: 2mm 0 0.5mm; }
+.ps-side h2:first-child { margin-top: 0; }
+.ps-side .lg-row { gap: 2mm; margin: var(--gap) 0; line-height: 1.15; }
+.ps-side .lg-row > span:nth-child(3) { color: #000; }
+.ps-side .lg-sw { flex-basis: 18px; min-height: 14px; }
+.ps-total { font-size: 18pt; font-weight: 700; line-height: 1.1; margin-bottom: 1mm; color: #1c6296; }
+.ps-hint, .ps-ratio { font-size: 8pt; color: #4e4e4e; }
+.ps-scale { display: flex; align-items: flex-start; gap: 4mm; }
+.ps-scale svg { display: block; overflow: visible; }
+.ps-note { font-size: 7pt; color: #4e4e4e; margin-top: auto; padding-top: 2mm; line-height: 1.3; }
+.ps-credits { font-size: 5.5pt; line-height: 1.2; margin-top: 1.5mm; overflow-wrap: anywhere; }
+.ps-band { display: flex; align-items: stretch; min-height: 0; border: 0.5pt solid #000; border-top: 0; }
+.ps-titles { flex: 1; min-width: 0; padding: 1mm 5mm; display: flex; flex-direction: column; justify-content: center; }
+.ps-titles h1 { font-size: 16pt; font-weight: 700; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-titles p { font-size: 12pt; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ps-meta { flex: 0 0 auto; max-width: 75mm; align-self: center; text-align: right; font-size: 6pt; line-height: 1.3; padding-right: 3mm; }
+.ps-logo { flex: 0 0 auto; height: 100%; width: auto; display: block; }
+.ps-disc { border: 0.5pt solid #000; border-top: 0; font-size: 5.5pt; line-height: 1.15; color: #4e4e4e; text-align: center; display: flex; align-items: center; justify-content: center; padding: 0 3mm; overflow: hidden; }
 #map-note { padding: 6px 14px; min-height: 29px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
 #map-note.warn { font-weight: 600; color: var(--text); background: var(--accent-bg); }
 #board { min-height: 0; overflow-y: auto; padding: 16px 20px 24px; }
@@ -115,6 +182,7 @@ body { font-family: Inter, "Segoe UI Variable Text", "Segoe UI", -apple-system, 
   #filters, #board { padding-left: 16px; padding-right: 16px; }
   #work { flex: none; display: block; }
   #map-pane { height: 60vh; border-right: 0; }
+  #board-btn { display: none; }   /* the charts are already below the map */
   #board { overflow: visible; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
@@ -144,7 +212,10 @@ body { font-family: Inter, "Segoe UI Variable Text", "Segoe UI", -apple-system, 
     <h3>Filters</h3>
     <p>Filters change the map and every total and chart on the tab. Charts that run across years ignore the financial year filter, so you can still see the trend. Each tab remembers its own filters.</p>
     <h3>Map</h3>
-    <p>The map zooms to the records that match your filters. Click a record to see its details. The buttons on the left return to the full region, open the legend, turn layers on or off, and measure distances and areas. Tracks are off to begin with: turn them on in the layers list. They are still counted in the totals and charts.</p>
+    <p>The map zooms to the records that match your filters. Click a record to see its details. The buttons on the left return to the full region, open the legend, turn layers on or off, and measure distances and areas. The legend lists only what is showing on the map, and updates as you move around. Tracks are off to begin with: turn them on in the layers list. They are still counted in the totals and charts.</p>
+    <p>Click <b>Hide charts</b> on the edge of the map to give the map the full width.</p>
+    <h3>Printing the map</h3>
+    <p><b>Print map</b> outlines the part of the map that will print. Pan or zoom to adjust it, then click <b>Print</b>. You get an A4 landscape sheet with a legend, a scale bar and the filters you have set. To save a file instead, choose <b>Save as PDF</b> in the print window.</p>
     <h3>Biosecurity Pest Plants</h3>
     <p>Covers the Eradication and Progressive Containment programmes only. Aerial surveys are left out of plants controlled, because they record plants seen rather than controlled.</p>
     <h3>Biodiversity</h3>
@@ -159,13 +230,27 @@ body { font-family: Inter, "Segoe UI Variable Text", "Segoe UI", -apple-system, 
 <main id="view" hidden>
   <section id="filters" aria-label="Filters"></section>
   <div id="work">
-    <section id="map-pane" aria-label="Map"><div id="map"></div><p id="map-note" role="status"></p></section>
+    <section id="map-pane" aria-label="Map"><div id="map"></div><p id="map-note" role="status"></p><button id="board-btn" aria-controls="board"></button></section>
     <div id="board">
       <section id="kpis" aria-label="Totals"></section>
       <section id="charts" aria-label="Charts"></section>
     </div>
   </div>
 </main>
+
+<!-- Printed page, filled in by printMap() -->
+<div id="print-sheet">
+  <div class="ps-frame">
+    <div class="ps-map"><img id="ps-img" alt="Map"></div>
+    <div class="ps-side" id="ps-side"></div>
+  </div>
+  <div class="ps-band">
+    <div class="ps-titles"><h1 id="ps-title"></h1><p id="ps-sub"></p></div>
+    <div class="ps-meta" id="ps-meta"></div>
+    <img class="ps-logo" id="ps-logo" src="hrc-map-logo.png" alt="Horizons Regional Council">
+  </div>
+  <div class="ps-disc"><span>EXCLUSION OF LIABILITY ARISING FROM SUPPLY OF INFORMATION: Horizons Regional Council endeavours to provide useful and accurate information. Horizons Regional Council shall not, however be liable whether in contract, tort, equity or otherwise, for any loss or damage of any type<br>(including consequential losses) arising directly or indirectly from the inadequacy, inaccuracy or any other deficiency in information supplied irrespective of the cause. Use of information supplied is entirely at the risk of the recipient and shall be deemed to be acceptance of this liability exclusion.</span></div>
+</div>
 
 <!-- Chart.js must load before the ArcGIS script. The other way round it registers itself with
      ArcGIS's module loader and window.Chart is never created. -->
@@ -206,9 +291,11 @@ const TABS = {
   bios: {
     name: "Biosecurity Pest Plants", rules: Rules.bios, service: "Biosecurity_Pest_Plants_Contractor_Data",
     layers: { ground_points: 0, ground_lines: 1, aerial_points: 2, aerial_lines: 3, aerial_polygons: 4 },
-    webmap: "",   // none yet: uses the service's own symbols and pop-ups
+    webmap: "",   // none: uses a satellite basemap with the service's own pop-ups and colours
+    smallDots: ["ground_points", "aerial_points"],   // the service's symbols are large and merge into blobs when zoomed out
     drawOrder: ["aerial_polygons", "aerial_lines", "ground_lines", "aerial_points", "ground_points"],   // bottom to top
     offAtStart: ["aerial_lines", "ground_lines"],
+    titles: { ground_points: "Ground control points", ground_lines: "Ground control tracks", aerial_points: "Aerial control points", aerial_lines: "Aerial control tracks", aerial_polygons: "Aerial control areas" },
     filters: ["year", "contractor", "area", "species", "programme", "baseSite", "age"],
     kpis: [["sites", "Sites worked"], ["km", "Distance covered", "km"], ["plants", "Plants controlled"], ["area", "Area controlled", "m²"],
            ["species", "Pest plant species"], ["contractors", "Contractors"], ["areas", "Operating areas"]],
@@ -227,6 +314,7 @@ const TABS = {
     webmap: "7554a34dea6a4c24bb5dbfb9b02b4d7b",   // the web map the Experience Builder app uses
     drawOrder: ["tracks", "points"],
     offAtStart: ["tracks"],
+    titles: { points: "Control points", tracks: "Control tracks" },
     filters: ["year", "contractor", "site", "species", "programme", "activity", "age"],
     kpis: [["sites", "Sites worked"], ["km", "Distance covered", "km"], ["plants", "Plants controlled"], ["animals", "Animals controlled"],
            ["area", "Area controlled", "m²"], ["species", "Pest plant species"], ["contractors", "Contractors"]],
@@ -295,9 +383,11 @@ function chartConfig(c, { labels, series }, T) {
 }
 
 require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManager", "esri/layers/FeatureLayer", "esri/Map", "esri/WebMap",
-         "esri/views/MapView", "esri/geometry/Extent", "esri/widgets/Home", "esri/widgets/Legend", "esri/widgets/LayerList", "esri/widgets/Expand",
-         "esri/widgets/Search", "esri/widgets/DistanceMeasurement2D", "esri/widgets/AreaMeasurement2D"],
-(esriConfig, OAuthInfo, esriId, FeatureLayer, EsriMap, WebMap, MapView, Extent, Home, Legend, LayerList, Expand, Search, DistanceMeasurement2D, AreaMeasurement2D) => {
+         "esri/views/MapView", "esri/geometry/Extent", "esri/widgets/Home", "esri/widgets/LayerList", "esri/widgets/Expand",
+         "esri/widgets/Search", "esri/widgets/DistanceMeasurement2D", "esri/widgets/AreaMeasurement2D", "esri/symbols/support/cimSymbolUtils",
+         "esri/symbols/support/symbolUtils", "esri/core/reactiveUtils"],
+(esriConfig, OAuthInfo, esriId, FeatureLayer, EsriMap, WebMap, MapView, Extent, Home, LayerList, Expand, Search, DistanceMeasurement2D, AreaMeasurement2D, cimSymbolUtils,
+ symbolUtils, reactiveUtils) => {
 
   esriConfig.portalUrl = PORTAL_URL;
 
@@ -315,6 +405,20 @@ require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManage
   $("help-btn").addEventListener("click", () => $("help").showModal());
   $("help-close").addEventListener("click", () => $("help").close());
   $("help").addEventListener("click", e => { if (e.target === $("help")) $("help").close(); });
+
+  // Hides the totals and charts so the map gets the full width. Remembered in this browser.
+  function hideCharts(hide) {
+    $("work").classList.toggle("map-only", hide);
+    $("board-btn").textContent = hide ? "Show charts" : "Hide charts";
+    $("board-btn").setAttribute("aria-expanded", String(!hide));
+  }
+  try { hideCharts(localStorage.getItem("contractor-data-map-only") === "yes"); } catch { hideCharts(false); }
+  $("board-btn").addEventListener("click", () => {
+    const hide = !$("work").classList.contains("map-only");
+    hideCharts(hide);
+    try { localStorage.setItem("contractor-data-map-only", hide ? "yes" : "no"); } catch { /* storage blocked: applies until reload */ }
+    if (!hide && state[current]?.summary) drawCharts();   // charts can't size themselves while hidden
+  });
 
   start().catch(err => { console.error(err); setStatus("Could not load the dashboard: " + (err.message || err)); });
 
@@ -343,6 +447,7 @@ require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManage
   async function showTab(tab) {
     if (tab === current && state[tab].data) return;
     current = tab;
+    showPreview(false);
     const t = TABS[tab], s = state[tab];
     document.querySelectorAll(".tab").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
     document.title = t.name + " · Contractor Data";
@@ -423,11 +528,10 @@ require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManage
     });
   }
 
-  // The filters in words, for chart images. Charts across years leave out the financial year.
+  // The filters in words, for chart images and prints. Charts across years leave out the financial year.
+  const filterLabel = k => k === "baseSite" ? "Site " + state[current].f[k] : $("f-" + k).selectedOptions[0].text;
   function filterText(allYears) {
-    const s = state[current];
-    return TABS[current].filters.filter(k => s.f[k] && !(allYears && k === "year"))
-      .map(k => k === "baseSite" ? "Site " + s.f[k] : $("f-" + k).selectedOptions[0].text).join(" · ") || "All records";
+    return TABS[current].filters.filter(k => state[current].f[k] && !(allYears && k === "year")).map(filterLabel).join(" · ") || "All records";
   }
 
   // ── Totals and charts ─────────────────────────────────────────────────────
@@ -443,6 +547,7 @@ require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManage
       return `<div class="kpi"><div class="kpi-lbl">${label}</div><div class="kpi-val">${key === "area" && !v ? "–" : fmt(v) + (unit ? ` <small>${unit}</small>` : "")}</div></div>`;
     }).join("");
     drawCharts();
+    mapState = "busy";
     clearTimeout(mapTimer);
     mapTimer = setTimeout(updateMap, 250);   // short wait, so typing a site ID doesn't move the map on every key
   }
@@ -450,7 +555,9 @@ require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManage
   // ── Map ───────────────────────────────────────────────────────────────────
   // One map view for the page. Each tab has its own map, built the first time it is opened.
   const maps = {};
-  let view = null, mapTimer = null, mapRun = 0;
+  let view = null, search = null, mapTimer = null, mapRun = 0;
+  let mapState = "busy";   // "ready" once the filters are on the map, "failed" if they could not be applied
+  let printEls = null, previewOn = false;
   const mapNote = (text, warn) => { $("map-note").textContent = text; $("map-note").classList.toggle("warn", !!warn); };
 
   async function buildMap(t) {
@@ -461,9 +568,9 @@ require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManage
       // One reference layer failing must not stop the map: the contractor layers are checked below.
       await map.loadAll().catch(err => console.warn("A web map layer did not load:", err));
     } else {
-      map = new EsriMap({ basemap: "topo-vector" });
-      map.add(new FeatureLayer({ url: BOUNDARY, title: "Regional boundary", popupEnabled: false,
-        renderer: { type: "simple", symbol: { type: "simple-fill", color: [0, 0, 0, 0], outline: { color: "#273747", width: 1.5 } } } }));
+      map = new EsriMap({ basemap: "hybrid" });   // satellite imagery with place names
+      map.add(new FeatureLayer({ url: BOUNDARY, title: "Regional boundary", popupEnabled: false, legendEnabled: false,   // a white line can't be seen on a white legend
+        renderer: { type: "simple", symbol: { type: "simple-fill", color: [0, 0, 0, 0], outline: { color: "#ffffff", width: 1.25, style: "dash" } } } }));
     }
     const layers = {};
     for (const key of t.drawOrder) {
@@ -472,6 +579,8 @@ require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManage
       if (!layer) { layer = new FeatureLayer({ url: `${SERVICES}${t.service}/FeatureServer/${id}` }); map.add(layer); }
       await layer.load();
       if (!layer.popupTemplate) layer.popupTemplate = layer.createPopupTemplate();
+      if (t.smallDots?.includes(key)) await useSmallDots(layer);
+      layer.title = t.titles[key];
       layer.visible = !t.offAtStart.includes(key);
       for (let g = layer.parent; g && g.type === "group"; g = g.parent) g.visible = true;
       layers[key] = layer;
@@ -479,6 +588,33 @@ require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManage
     // Priority habitat sites follow the site filter (Biodiversity only).
     const habitats = map.allLayers.find(l => l.type === "feature" && /\/Priority_habitats/i.test(l.url) && l.fields?.some(f => f.name === "SiteID")) || null;
     return { map, layers, habitats, habitatsBase: habitats?.definitionExpression || "" };
+  }
+
+  // Redraws a point layer as small dots that grow as you zoom in. Each class keeps its colour and
+  // legend label. Only this page changes: the layer in ArcGIS Online is left as it is.
+  async function useSmallDots(layer) {
+    const dot = async s => {
+      if (!s) return s;
+      if (s.type === "web-style") s = await s.fetchCIMSymbol();
+      const color = s.type === "cim" ? cimSymbolUtils.getCIMSymbolColor(s) : s.color;
+      if (!color) throw new Error(`no single colour in a ${s.type} symbol`);
+      return { type: "simple-marker", style: "circle", color, size: 6, outline: { color: [0, 0, 0, 0.6], width: 0.5 } };
+    };
+    try {
+      const r = layer.renderer.clone();
+      if (r.type === "unique-value") {
+        r.uniqueValueInfos = await Promise.all(r.uniqueValueInfos.map(async i => ({ value: i.value, label: i.label, symbol: await dot(i.symbol) })));
+        r.defaultSymbol = await dot(r.defaultSymbol);
+      } else if (r.type === "class-breaks") {
+        r.classBreakInfos = await Promise.all(r.classBreakInfos.map(async i => ({ minValue: i.minValue, maxValue: i.maxValue, label: i.label, symbol: await dot(i.symbol) })));
+        r.defaultSymbol = await dot(r.defaultSymbol);
+      } else if (r.type === "simple") {
+        r.symbol = await dot(r.symbol);
+      } else throw new Error(`unexpected ${r.type} symbols`);
+      r.visualVariables = [...(r.visualVariables || []).filter(v => v.type !== "size"),
+        { type: "size", valueExpression: "$view.scale", stops: [{ value: 5000, size: 11 }, { value: 50000, size: 8 }, { value: 500000, size: 5.5 }, { value: 3000000, size: 4 }] }];
+      layer.renderer = r;
+    } catch (err) { console.warn(`Kept the original symbols for ${layer.title}:`, err); }
   }
 
   function createView(map) {
@@ -489,8 +625,280 @@ require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManage
       return box;
     };
     home.goToOverride = v => v.goTo(new Extent(REGION));
-    view.ui.add([home, tool(Legend, "Legend"), tool(LayerList, "Layers"), tool(DistanceMeasurement2D, "Measure distance"), tool(AreaMeasurement2D, "Measure area")], "top-left");
-    view.ui.add(new Search({ view }), "top-right");
+    search = new Search({ view });
+    view.ui.add([home, setupLegend(), tool(LayerList, "Layers"), tool(DistanceMeasurement2D, "Measure distance"), tool(AreaMeasurement2D, "Measure area")], "top-left");
+    view.ui.add(search, "top-right");
+  }
+
+  // ── Legend ────────────────────────────────────────────────────────────────
+  // Built from what is drawn on the map, so it lists only the symbols in view. The printed map uses
+  // the same code.
+  function setupLegend() {
+    const box = document.createElement("div");
+    box.id = "legend";
+    const expand = new Expand({ view, content: box, expandTooltip: "Legend", expandIcon: "legend", group: "tools" });
+    let run = 0;
+    // Redraws when the map settles after a move, a filter or a layer being switched on or off.
+    reactiveUtils.watch(
+      () => expand.expanded && view.map && view.stationary && !view.updating ? view.map.allLayers.filter(l => l.visible).map(l => l.uid).join() : null,
+      async ready => {
+        if (ready === null) return;
+        const mine = ++run;
+        try {
+          const m = await maps[current];
+          if (!m || m.map !== view.map) return;   // changing tabs: runs again when the new map is ready
+          const legend = await legendFor(m, view.extent);
+          if (mine !== run) return;
+          box.innerHTML = legend.html || "<p>Nothing in view.</p>";
+          await drawSwatches(box, legend.swatches);
+        } catch (err) {
+          console.error(err);
+          if (mine === run) box.innerHTML = "<p>Could not build the legend.</p>";
+        }
+      });
+    return expand;
+  }
+
+  const layerViewOf = layer => view.allLayerViews.find(v => v.layer === layer);
+  const isDrawn = layer => { const lv = layerViewOf(layer); return !!lv && !lv.suspended; };   // false if switched off or out of its zoom range
+
+  // Features of a layer drawn inside an area of the map.
+  async function drawnIn(layer, extent) {
+    const lv = layerViewOf(layer);
+    if (!isDrawn(layer) || !lv.createQuery) return [];
+    const q = lv.createQuery();
+    q.geometry = extent;
+    q.returnGeometry = false;
+    return (await lv.queryFeatures(q)).features;
+  }
+
+  // One entry per symbol that has something in the area, most common first: { label, symbol, opacity, n }.
+  async function legendClasses(layer, feats, name) {
+    const r = layer.renderer, out = new Map(), seen = new Map();
+    const classed = r?.type === "unique-value" || r?.type === "class-breaks";
+    const fields = [r?.field, r?.field2, r?.field3].filter(Boolean);
+    const simpleLookup = fields.length && !r.valueExpression && !r.normalizationType && fields.every(f => typeof f === "string");
+    for (const f of feats) {
+      let entry = { label: r?.label || name, symbol: r?.symbol };
+      if (classed) {
+        // Records with the same values share a symbol, so each combination is only looked up once.
+        const values = fields.map(k => f.attributes[k]), key = simpleLookup && values.every(v => v !== undefined) ? JSON.stringify(values) : null;
+        entry = key === null ? null : seen.get(key);
+        if (!entry) {
+          const info = await (r.type === "unique-value" ? r.getUniqueValueInfo(f) : r.getClassBreakInfo(f));
+          entry = info ? { label: info.label || info.value || name, symbol: info.symbol } : { label: r.defaultLabel || "Other", symbol: r.defaultSymbol };
+          if (key !== null) seen.set(key, entry);
+        }
+        if (!entry.symbol) continue;   // not drawn on the map
+      }
+      const label = String(entry.label), c = out.get(label) || { label, symbol: entry.symbol, opacity: layer.opacity, n: 0 };
+      c.n++;
+      out.set(label, c);
+    }
+    return [...out.values()].sort((a, b) => b.n - a.n);
+  }
+
+  // Legend for an area: the contractor layers first, then anything else switched on.
+  async function legendFor(m, extent) {
+    const swatches = [], own = Object.values(m.layers).reverse();   // top layer first
+    const row = c => `<div class="lg-row" data-cut><span class="lg-sw" data-i="${swatches.push(c) - 1}"></span><span>${esc(c.label)}</span><span>${fmt(c.n)}</span></div>`;
+    let html = "", other = "", total = 0;
+    for (const l of own) {
+      const feats = await drawnIn(l, extent);
+      if (!feats.length) continue;
+      total += feats.length;
+      html += `<h2>${esc(l.title)}</h2>` + (await legendClasses(l, feats, "All records")).map(row).join("");
+    }
+    const base = m.map.basemap ? [...m.map.basemap.baseLayers.toArray(), ...m.map.basemap.referenceLayers.toArray()] : [];
+    for (const l of m.map.allLayers.toArray().reverse()) {
+      if (l.type !== "feature" || own.includes(l) || base.includes(l) || l.legendEnabled === false) continue;
+      try {
+        const feats = await drawnIn(l, extent);
+        if (!feats.length) continue;
+        const classes = await legendClasses(l, feats, l.title);
+        other += classes.map(c => row({ ...c, label: classes.length > 1 ? `${l.title}: ${c.label}` : l.title })).join("");
+      } catch (err) { console.warn("Legend: could not read", l.title, err); }   // a reference layer must not stop the legend
+    }
+    if (other) html += "<h2>Other layers</h2>" + other;
+    return { html, swatches, total };
+  }
+
+  // Draws the symbols once the legend rows are on the page.
+  const drawSwatches = (box, swatches) => Promise.all(swatches.map(async (c, i) => {
+    const cell = box.querySelector(`.lg-sw[data-i="${i}"]`);
+    if (!cell || !c.symbol) return;
+    try { cell.replaceChildren(await symbolUtils.renderPreviewHTML(c.symbol, { size: 12, opacity: c.opacity ?? 1 })); }
+    catch (err) { console.warn("Legend: no symbol for", c.label, err); }
+  }));
+
+  // ── Print map ─────────────────────────────────────────────────────────────
+  // Same approach as the RPMP iNaturalist map: outline the print area, take a picture of it, and
+  // put it on the Horizons A4 landscape template with a legend built from what is in the picture.
+  // The map frame on paper is about 224.6 × 177.8 mm; the picture is trimmed to that shape.
+  const PRINT_ASPECT = 1.26, MAP_FRAME_MM = 224.6;
+
+  function setupPrint() {
+    const btn = document.createElement("button"), frame = document.createElement("div"), bar = document.createElement("div");
+    btn.id = "print-btn";
+    btn.textContent = "Print map";
+    btn.title = "Choose the area to print, then print it or save it as a PDF";
+    btn.addEventListener("click", () => showPreview(true));
+    view.ui.add(btn, "top-right");
+
+    // The outline and bar are page elements, not map layers, so they never appear in the picture.
+    frame.id = "print-frame";
+    bar.id = "print-bar";
+    frame.hidden = bar.hidden = true;
+    bar.innerHTML = `<span>This area will be printed. Pan or zoom to adjust.</span><button id="print-go">Print</button><button id="print-cancel">Cancel</button>`;
+    (view.surface || view.container).appendChild(frame);
+    view.container.appendChild(bar);
+    printEls = { btn, frame, bar };
+
+    $("print-go").addEventListener("click", () => printMap().catch(err => {
+      console.error(err);
+      setStatus("Could not make the print: " + (err.message || err));
+    }));
+    $("print-cancel").addEventListener("click", () => showPreview(false));
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && previewOn && !$("help").open) showPreview(false); });
+    reactiveUtils.watch(() => [view.width, view.height], drawPrintFrame);
+  }
+
+  function showPreview(on) {
+    if (!printEls || on === previewOn) return;
+    previewOn = on;
+    if (on) { view.closePopup(); drawPrintFrame(); }
+    view.popupEnabled = search.visible = !on;   // out of the way while choosing the area
+    printEls.frame.hidden = printEls.bar.hidden = !on;
+    printEls.btn.hidden = on;
+    setStatus("");
+  }
+
+  // Part of the map that gets printed: the centre, trimmed to the frame's shape (screen pixels).
+  function printArea() {
+    const w = view.width, h = view.height;
+    return w / h > PRINT_ASPECT
+      ? { x: Math.round((w - h * PRINT_ASPECT) / 2), y: 0, width: Math.round(h * PRINT_ASPECT), height: h }
+      : { x: 0, y: Math.round((h - w / PRINT_ASPECT) / 2), width: w, height: Math.round(w / PRINT_ASPECT) };
+  }
+  function drawPrintFrame() {
+    const a = printArea();
+    Object.assign(printEls.frame.style, { left: a.x + "px", top: a.y + "px", width: a.width + "px", height: a.height + "px" });
+  }
+
+  async function printMap() {
+    const go = $("print-go"), tab = current;
+    if (go.disabled) return;   // already preparing
+    go.disabled = true;
+    go.textContent = "Preparing…";
+    setStatus("");
+    try {
+      // Wait for the filters to reach the map and for it to finish drawing, but not forever if a layer is stuck.
+      const limit = Date.now() + 20000;
+      while ((mapState === "busy" || view.updating || !view.stationary) && Date.now() < limit) await new Promise(done => setTimeout(done, 200));
+      if (current !== tab || !previewOn) return;   // cancelled, or moved to another tab
+      if (mapState !== "ready") throw new Error("the map has not finished updating. Try again, or reload the page");
+
+      // The title, legend and scale must all describe the picture, so check nothing moved while they were made.
+      const now = () => JSON.stringify([state[tab].f, view.extent, view.width, view.height]), before = now(), area = printArea();
+      // Ask for twice the pixels (capped) for a sharper print; fall back to screen size.
+      const shot = await view.takeScreenshot({ format: "png", area, width: Math.min(4096, Math.round(area.width * 2)) })
+        .catch(() => view.takeScreenshot({ format: "png", area }));
+      const fileName = await fillPrintSheet(tab, area);
+      $("ps-img").src = shot.dataUrl;
+      await $("ps-img").decode();
+      await $("ps-logo").decode().catch(() => {});
+      if (current !== tab || !previewOn) return;
+      if (now() !== before) throw new Error("the map or filters changed while it was being prepared. Click Print again");
+
+      const pageTitle = document.title;
+      window.addEventListener("afterprint", () => {
+        document.body.classList.remove("printing");
+        document.title = pageTitle;
+        showPreview(false);
+      }, { once: true });
+      document.title = fileName;   // default name when saving as PDF
+      document.body.classList.add("printing");
+      window.print();
+    } finally {
+      go.disabled = false;
+      go.textContent = "Print";
+    }
+  }
+
+  // Scale bar, scale ratio and north arrow for the legend column, measured at the printed
+  // size. North is always up: map rotation is switched off.
+  function scaleBlock(area) {
+    let mPerPx = view.resolution;   // ground metres per screen pixel
+    if (view.spatialReference.isWebMercator) mPerPx *= Math.cos(view.center.latitude * Math.PI / 180);
+    const mPerMm = mPerPx * area.width / MAP_FRAME_MM;   // ground metres per printed mm
+    const ratio = mPerMm * 1000;
+    const p = Math.pow(10, Math.max(0, Math.floor(Math.log10(ratio)) - 1));
+    const ratioText = (Math.round(ratio / p) * p).toLocaleString("en-NZ");
+
+    // Bar up to 40 mm long, template style: ticks at quarters, labels at 0, half and full.
+    const target = 40 * mPerMm, p10 = Math.pow(10, Math.floor(Math.log10(target)));
+    const nice = [5, 2, 1].map(k => k * p10).find(v => v <= target) || p10;
+    const bar = nice / mPerMm, km = nice >= 1000;   // bar = mm on paper
+    const num = v => String(+(km ? v / 1000 : v).toFixed(3));
+    const x0 = 2, W = bar + 12, y = 8.5;   // y = bar line; the north arrow's base sits on it too
+    let ticks = "";
+    for (let i = 0; i <= 4; i++) {
+      const x = (x0 + bar * i / 4).toFixed(2);
+      ticks += `<line x1="${x}" x2="${x}" y1="${y}" y2="${(y - (i % 2 === 0 ? 2.4 : 1.3)).toFixed(2)}"/>`;
+    }
+    const label = (x, s) => `<text x="${x.toFixed(2)}" y="${y - 3}" text-anchor="middle">${s}</text>`;
+    const barSvg = `<svg width="${W.toFixed(1)}mm" height="10mm" viewBox="0 0 ${W.toFixed(2)} 10">
+      <g stroke="#222" stroke-width="0.35"><line x1="${x0}" x2="${(x0 + bar).toFixed(2)}" y1="${y}" y2="${y}"/>${ticks}</g>
+      <g font-size="2.6" fill="#222" font-family="Calibri, Carlito, sans-serif">${label(x0, "0")}${label(x0 + bar / 2, num(nice / 2))}${label(x0 + bar, `${num(nice)} ${km ? "km" : "m"}`)}</g></svg>`;
+    // North arrow: left half black, right half white, "N" above, standing on the bar line.
+    const arrowSvg = `<svg width="6mm" height="10mm" viewBox="0 0 6 10">
+      <text x="3" y="${y - 5.4}" text-anchor="middle" font-size="3.2" font-weight="700" font-family="Calibri, Carlito, sans-serif" fill="#222">N</text>
+      <polygon points="3,${y - 4.8} 1.2,${y} 3,${y - 1.3}" fill="#222"/><polygon points="3,${y - 4.8} 3,${y - 1.3} 4.8,${y}" fill="#fff"/>
+      <polygon points="3,${y - 4.8} 4.8,${y} 3,${y - 1.3} 1.2,${y}" fill="none" stroke="#222" stroke-width="0.3" stroke-linejoin="round"/></svg>`;
+    return `<h2>Scale</h2><div class="ps-scale"><div>${barSvg}<div class="ps-ratio">1:${ratioText} at A4</div></div>${arrowSvg}</div>`;
+  }
+
+  // Fills in the printed page and returns a file name for the PDF.
+  async function fillPrintSheet(tab, area) {
+    const t = TABS[tab], f = state[tab].f, side = $("ps-side"), scale = scaleBlock(area);
+    const a = view.toMap({ x: area.x, y: area.y }), b = view.toMap({ x: area.x + area.width, y: area.y + area.height });
+    const extent = view.extent.clone();
+    extent.xmin = a.x; extent.ymax = a.y; extent.xmax = b.x; extent.ymin = b.y;
+
+    const species = f.species ? filterLabel("species") : "", others = t.filters.filter(k => k !== "species" && f[k]).map(filterLabel);
+    $("ps-title").textContent = `${t.name}: ${species || "all species"}`;
+    $("ps-sub").textContent = ["Contractor control work", others.join(" · ")].filter(Boolean).join(" - ");
+
+    const m = await maps[tab], legend = await legendFor(m, extent);
+    const notShown = Object.values(m.layers).filter(l => !isDrawn(l)).map(l => l.title.toLowerCase());
+    // Map credits go here, not beside the logo: they can run to many lines.
+    const credits = document.querySelector("#map .esri-attribution__sources")?.textContent.trim() || "Esri";
+    side.classList.remove("tight");
+    side.innerHTML = `<h2>Records in print area</h2><p class="ps-total">${fmt(legend.total)}</p>${legend.html}${scale}<div class="ps-note">` +
+      `${notShown.length ? `<p>Not shown on this map: ${esc(notShown.join(", "))}.</p>` : ""}<p class="ps-credits">Map credits: ${esc(credits)}</p></div>`;
+    await drawSwatches(side, legend.swatches);
+
+    $("ps-meta").innerHTML = `Printed: ${new Date().toLocaleDateString("en-NZ", { day: "numeric", month: "short", year: "numeric" })}<br>` +
+      `Data: Horizons contractor records<br>${esc($("updated").textContent)}<br>Contains Crown Copyright Data`;
+
+    // Make sure the legend fits: smaller text first, then drop rows from the end and say so.
+    const sheet = $("print-sheet"), full = () => side.scrollHeight > side.clientHeight + 1;
+    sheet.classList.add("measure");
+    if (full()) side.classList.add("tight");
+    if (full()) {
+      const hint = document.createElement("p"), rows = [...side.querySelectorAll("[data-cut]")];
+      hint.className = "ps-hint";
+      side.querySelector(".ps-note").before(hint);
+      for (let n = 1; full() && rows.length; n++) {
+        const last = rows.pop(), above = last.previousElementSibling;
+        last.remove();
+        if (above?.matches("h2")) above.remove();   // that was the group's only row left
+        hint.textContent = `${n} more legend ${n === 1 ? "entry" : "entries"} not shown.`;
+      }
+    }
+    sheet.classList.remove("measure");
+
+    return [`${t.name} contractor map`, species, ...others].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]/g, "-");
   }
 
   // Applies the filters to the map, zooms to what matches, and checks the map holds the same number
@@ -505,6 +913,7 @@ require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManage
       if (!view) createView(m.map);
       else if (view.map !== m.map) { view.closePopup(); view.map = m.map; }
       await view.when();
+      if (!printEls) setupPrint();
       if (old()) return;
 
       const where = t.rules.where(s.data, s.f), keys = Object.keys(m.layers);
@@ -529,9 +938,12 @@ require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManage
         target = all.width || all.height ? all.expand(1.2) : { target: all.center, zoom: 16 };   // a single point has no size to zoom to
       }
       await view.goTo(target).catch(err => { if (err.name !== "AbortError" && err.name !== "view:goto-interrupted") throw err; });
+      if (!old()) mapState = "ready";
     } catch (err) {
       console.error(err);
-      if (!old()) mapNote("Could not load the map: " + (err.message || err), true);
+      if (old()) return;
+      mapState = "failed";
+      mapNote("Could not load the map: " + (err.message || err), true);
     }
   }
 

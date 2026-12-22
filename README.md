@@ -1,7 +1,7 @@
 # Contractor Data Dashboard
 
-**Status: in development.** Sign-in, filters, map, totals and charts are written. Tables, map
-printing and CSV export are still to come.
+**Status: in development.** Sign-in, filters, map, map printing, totals and charts are written.
+Tables and CSV export are still to come.
 
 ## Purpose
 
@@ -51,9 +51,10 @@ None yet. The counting rules are in their own file, `docs/rules.js`, so they can
 
 ```
 docs/                          the published web page
-  index.html                   page, sign-in, filters, map and charts
+  index.html                   page, sign-in, filters, map, printing and charts
   rules.js                     tidying, counting and filter rules
   bios_species_lookup.json     species codes and names
+  hrc-map-logo.png             Horizons logo for the printed map
 CHANGELOG.md
 README.md
 ```
