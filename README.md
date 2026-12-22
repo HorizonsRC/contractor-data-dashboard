@@ -1,6 +1,6 @@
 # Contractor Data Dashboard
 
-**Status: in development.** Sign-in, filters, totals and charts are written. The map, tables, map
+**Status: in development.** Sign-in, filters, map, totals and charts are written. Tables, map
 printing and CSV export are still to come.
 
 ## Purpose
@@ -48,8 +48,8 @@ None yet. The counting rules are in their own file, `docs/rules.js`, so they can
 
 ```
 docs/                          the published web page
-  index.html                   page, sign-in, filters and charts
-  rules.js                     tidying and counting rules
+  index.html                   page, sign-in, filters, map and charts
+  rules.js                     tidying, counting and filter rules
   bios_species_lookup.json     species codes and names
 CHANGELOG.md
 README.md

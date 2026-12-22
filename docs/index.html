@@ -73,14 +73,20 @@ body { font-family: Inter, "Segoe UI Variable Text", "Segoe UI", -apple-system, 
 
 /* ── Totals and charts ── */
 #view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-#board { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 28px 24px; }
+/* Map on the left, totals and charts scrolling beside it, so a filter shows its effect on both at once */
+#work { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(400px, 45%) minmax(0, 1fr); }
+#map-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--border); background: var(--surface); }
+#map { flex: 1; min-height: 0; }
+#map-note { padding: 6px 14px; min-height: 29px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); }
+#map-note.warn { font-weight: 600; color: var(--text); background: var(--accent-bg); }
+#board { min-height: 0; overflow-y: auto; padding: 16px 20px 24px; }
 #kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .kpi, .card { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); }
 .kpi { padding: 12px 16px; }
 .kpi-lbl { font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .kpi-val { font-size: 25px; font-weight: 600; line-height: 1.2; letter-spacing: -.4px; white-space: nowrap; }
 .kpi-val small { font-size: 13px; font-weight: 500; color: var(--faint); letter-spacing: 0; }
-#charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 340px; gap: 16px; }
+#charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr)); grid-auto-rows: 340px; gap: 16px; }
 .card { display: flex; flex-direction: column; min-width: 0; padding: 12px 16px; }
 .card.tall { grid-row: span 2; }
 .card-hd { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 8px; }
@@ -107,8 +113,9 @@ body { font-family: Inter, "Segoe UI Variable Text", "Segoe UI", -apple-system, 
   .top-right { margin-left: auto; }
   #view { overflow-y: auto; }
   #filters, #board { padding-left: 16px; padding-right: 16px; }
-  #board { flex: none; overflow: visible; }
-  #charts { grid-template-columns: minmax(0, 1fr); }
+  #work { flex: none; display: block; }
+  #map-pane { height: 60vh; border-right: 0; }
+  #board { overflow: visible; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style>
@@ -135,7 +142,9 @@ body { font-family: Inter, "Segoe UI Variable Text", "Segoe UI", -apple-system, 
   <div class="help-body">
     <p>This dashboard shows pest control work recorded by contractors. Figures are read live from ArcGIS Online when you open a tab. Reload the page to get the latest records.</p>
     <h3>Filters</h3>
-    <p>Filters change every total and chart on the tab. Charts that run across years ignore the financial year filter, so you can still see the trend. Each tab remembers its own filters.</p>
+    <p>Filters change the map and every total and chart on the tab. Charts that run across years ignore the financial year filter, so you can still see the trend. Each tab remembers its own filters.</p>
+    <h3>Map</h3>
+    <p>The map zooms to the records that match your filters. Click a record to see its details. The buttons on the left return to the full region, open the legend, turn layers on or off, and measure distances and areas. Tracks are off to begin with: turn them on in the layers list. They are still counted in the totals and charts.</p>
     <h3>Biosecurity Pest Plants</h3>
     <p>Covers the Eradication and Progressive Containment programmes only. Aerial surveys are left out of plants controlled, because they record plants seen rather than controlled.</p>
     <h3>Biodiversity</h3>
@@ -149,9 +158,12 @@ body { font-family: Inter, "Segoe UI Variable Text", "Segoe UI", -apple-system, 
 
 <main id="view" hidden>
   <section id="filters" aria-label="Filters"></section>
-  <div id="board">
-    <section id="kpis" aria-label="Totals"></section>
-    <section id="charts" aria-label="Charts"></section>
+  <div id="work">
+    <section id="map-pane" aria-label="Map"><div id="map"></div><p id="map-note" role="status"></p></section>
+    <div id="board">
+      <section id="kpis" aria-label="Totals"></section>
+      <section id="charts" aria-label="Charts"></section>
+    </div>
   </div>
 </main>
 
@@ -168,6 +180,10 @@ const APP_ID     = "4pO7YzxLPWoGPKAy";
 const PORTAL_URL = "https://horizonsrc.maps.arcgis.com";
 const SHARING    = PORTAL_URL + "/sharing";
 const SERVICES   = "https://services1.arcgis.com/VuN78wcRdq1Oj69W/arcgis/rest/services/";
+
+// Regional boundary, for a tab that has no web map of its own yet.
+const BOUNDARY   = "https://services.arcgis.com/CXBb7LAjgIIdcsPt/arcgis/rest/services/V2_Regional_Council_2020_Clipped__generalised_/FeatureServer/0";
+const REGION     = { xmin: 174.5, ymin: -40.9, xmax: 176.9, ymax: -38.6, spatialReference: { wkid: 4326 } };   // whole-region view
 
 const FILTERS = {
   year: ["Financial year", "All years"], contractor: ["Contractor", "All contractors"], area: ["Operating area", "All areas"],
@@ -188,6 +204,9 @@ const TABS = {
   bios: {
     name: "Biosecurity Pest Plants", rules: Rules.bios, service: "Biosecurity_Pest_Plants_Contractor_Data",
     layers: { ground_points: 0, ground_lines: 1, aerial_points: 2, aerial_lines: 3, aerial_polygons: 4 },
+    webmap: "",   // none yet: uses the service's own symbols and pop-ups
+    drawOrder: ["aerial_polygons", "aerial_lines", "ground_lines", "aerial_points", "ground_points"],   // bottom to top
+    offAtStart: ["aerial_lines", "ground_lines"],
     filters: ["year", "contractor", "area", "species", "programme", "baseSite", "age"],
     kpis: [["sites", "Sites worked"], ["km", "Distance covered", "km"], ["plants", "Plants controlled"], ["area", "Area controlled", "m²"],
            ["species", "Pest plant species"], ["contractors", "Contractors"], ["areas", "Operating areas"]],
@@ -203,6 +222,9 @@ const TABS = {
   biod: {
     name: "Biodiversity", rules: Rules.biod, service: "Biodiversity_Contractor_Data",
     layers: { points: 1, tracks: 2 },
+    webmap: "7554a34dea6a4c24bb5dbfb9b02b4d7b",   // the web map the Experience Builder app uses
+    drawOrder: ["tracks", "points"],
+    offAtStart: ["tracks"],
     filters: ["year", "contractor", "site", "species", "programme", "activity", "age"],
     kpis: [["sites", "Sites worked"], ["km", "Distance covered", "km"], ["plants", "Plants controlled"], ["animals", "Animals controlled"],
            ["area", "Area controlled", "m²"], ["species", "Pest plant species"], ["contractors", "Contractors"]],
@@ -246,7 +268,7 @@ const barTotals = (unit, T) => ({ id: "barTotals", afterDatasetsDraw(chart) {
 function chartConfig(c, { labels, series }, T) {
   const unit = c.unit || "", bar = c.kind === "bar", line = c.kind === "line", stackedBars = series.length > 1 || c.colours === "year";
   const datasets = series.map(s => {
-    if (line) { const col = LINE_COLOURS[c.colour]; return { label: s.name, data: s.values, borderColor: col, backgroundColor: col + "22", pointBackgroundColor: col, borderWidth: 2, pointRadius: 4, tension: .25, fill: true }; }
+    if (line) { const col = LINE_COLOURS[c.colour]; return { label: s.name, data: s.values, borderColor: col, backgroundColor: col + "22", pointBackgroundColor: col, borderWidth: 2, pointRadius: 4, cubicInterpolationMode: "monotone", fill: true }; }   // monotone: the curve never bulges past the real values
     const col = c.colours === "year" ? yearColour(s.name, T) : c.colours === "programme" ? CLASS_COLOURS[s.name] : s.classes ? s.classes.map(k => CLASS_COLOURS[k]) : LINE_COLOURS.blue;
     return { label: s.name, data: s.values, backgroundColor: col, borderWidth: 0, borderRadius: stackedBars ? 0 : 3 };
   });
@@ -270,8 +292,10 @@ function chartConfig(c, { labels, series }, T) {
   };
 }
 
-require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManager", "esri/layers/FeatureLayer"],
-(esriConfig, OAuthInfo, esriId, FeatureLayer) => {
+require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManager", "esri/layers/FeatureLayer", "esri/Map", "esri/WebMap",
+         "esri/views/MapView", "esri/geometry/Extent", "esri/widgets/Home", "esri/widgets/Legend", "esri/widgets/LayerList", "esri/widgets/Expand",
+         "esri/widgets/Search", "esri/widgets/DistanceMeasurement2D", "esri/widgets/AreaMeasurement2D"],
+(esriConfig, OAuthInfo, esriId, FeatureLayer, EsriMap, WebMap, MapView, Extent, Home, Legend, LayerList, Expand, Search, DistanceMeasurement2D, AreaMeasurement2D) => {
 
   esriConfig.portalUrl = PORTAL_URL;
 
@@ -417,6 +441,96 @@ require(["esri/config", "esri/identity/OAuthInfo", "esri/identity/IdentityManage
       return `<div class="kpi"><div class="kpi-lbl">${label}</div><div class="kpi-val">${key === "area" && !v ? "–" : fmt(v) + (unit ? ` <small>${unit}</small>` : "")}</div></div>`;
     }).join("");
     drawCharts();
+    clearTimeout(mapTimer);
+    mapTimer = setTimeout(updateMap, 250);   // short wait, so typing a site ID doesn't move the map on every key
+  }
+
+  // ── Map ───────────────────────────────────────────────────────────────────
+  // One map view for the page. Each tab has its own map, built the first time it is opened.
+  const maps = {};
+  let view = null, mapTimer = null, mapRun = 0;
+  const mapNote = (text, warn) => { $("map-note").textContent = text; $("map-note").classList.toggle("warn", !!warn); };
+
+  async function buildMap(t) {
+    let map;
+    if (t.webmap) {
+      map = new WebMap({ portalItem: { id: t.webmap } });
+      await map.load();
+      // One reference layer failing must not stop the map: the contractor layers are checked below.
+      await map.loadAll().catch(err => console.warn("A web map layer did not load:", err));
+    } else {
+      map = new EsriMap({ basemap: "topo-vector" });
+      map.add(new FeatureLayer({ url: BOUNDARY, title: "Regional boundary", popupEnabled: false,
+        renderer: { type: "simple", symbol: { type: "simple-fill", color: [0, 0, 0, 0], outline: { color: "#273747", width: 1.5 } } } }));
+    }
+    const layers = {};
+    for (const key of t.drawOrder) {
+      const id = t.layers[key], isIt = l => l.type === "feature" && String(l.url).includes(`/${t.service}/FeatureServer`) && l.layerId === id;
+      let layer = map.allLayers.find(isIt);
+      if (!layer) { layer = new FeatureLayer({ url: `${SERVICES}${t.service}/FeatureServer/${id}` }); map.add(layer); }
+      await layer.load();
+      if (!layer.popupTemplate) layer.popupTemplate = layer.createPopupTemplate();
+      layer.visible = !t.offAtStart.includes(key);
+      for (let g = layer.parent; g && g.type === "group"; g = g.parent) g.visible = true;
+      layers[key] = layer;
+    }
+    // Priority habitat sites follow the site filter (Biodiversity only).
+    const habitats = map.allLayers.find(l => l.type === "feature" && /\/Priority_habitats/i.test(l.url) && l.fields?.some(f => f.name === "SiteID")) || null;
+    return { map, layers, habitats, habitatsBase: habitats?.definitionExpression || "" };
+  }
+
+  function createView(map) {
+    view = new MapView({ container: "map", map, extent: REGION, constraints: { rotationEnabled: false } });
+    const home = new Home({ view }), tool = (Widget, tip) => {
+      const content = new Widget({ view }), box = new Expand({ view, content, expandTooltip: tip, group: "tools" });
+      if (content.viewModel?.clear) box.watch("expanded", open => { if (!open) content.viewModel.clear(); });   // closing a measure tool removes its drawing
+      return box;
+    };
+    home.goToOverride = v => v.goTo(new Extent(REGION));
+    view.ui.add([home, tool(Legend, "Legend"), tool(LayerList, "Layers"), tool(DistanceMeasurement2D, "Measure distance"), tool(AreaMeasurement2D, "Measure area")], "top-left");
+    view.ui.add(new Search({ view }), "top-right");
+  }
+
+  // Applies the filters to the map, zooms to what matches, and checks the map holds the same number
+  // of records as the charts.
+  async function updateMap() {
+    const run = ++mapRun, tab = current, t = TABS[tab], s = state[tab], old = () => run !== mapRun || tab !== current;
+    if (!s.data) return;   // this tab is still loading its records; it calls this again when they arrive
+    mapNote("Updating the map…");
+    try {
+      const m = await (maps[tab] ||= buildMap(t).catch(err => { delete maps[tab]; throw err; }));   // a failed load is retried next time
+      if (old()) return;
+      if (!view) createView(m.map);
+      else if (view.map !== m.map) { view.closePopup(); view.map = m.map; }
+      await view.when();
+      if (old()) return;
+
+      const where = t.rules.where(s.data, s.f), keys = Object.keys(m.layers);
+      for (const k of keys) m.layers[k].definitionExpression = where[k].sql;
+      if (m.habitats) {
+        const site = s.f.site ? `SiteID = '${s.f.site.replace(/'/g, "''")}'` : "";
+        m.habitats.definitionExpression = [m.habitatsBase, site].filter(Boolean).map(x => `(${x})`).join(" AND ") || null;
+      }
+
+      const found = await Promise.all(keys.map(k => m.layers[k].queryExtent({ where: where[k].sql, outSpatialReference: view.spatialReference })));
+      if (old()) return;
+      const onMap = found.reduce((n, x) => n + x.count, 0), inCharts = keys.reduce((n, k) => n + where[k].count, 0);
+      const same = keys.every((k, i) => found[i].count === where[k].count);
+      if (!same) console.warn("Map and chart records differ:", keys.map((k, i) => ({ layer: k, map: found[i].count, charts: where[k].count, sql: where[k].sql })));
+      mapNote(same ? `${fmt(onMap)} records match. Tracks are off until you turn them on in the layers list.`
+                   : `The map has ${fmt(onMap)} records but the charts have ${fmt(inCharts)}. Reload the page in case the data has just changed.`, !same);
+
+      const areas = found.filter(x => x.count && x.extent).map(x => x.extent);
+      let target = new Extent(REGION);
+      if (t.filters.some(k => s.f[k]) && areas.length) {
+        const all = areas.reduce((a, b) => a.union(b));
+        target = all.width || all.height ? all.expand(1.2) : { target: all.center, zoom: 16 };   // a single point has no size to zoom to
+      }
+      await view.goTo(target).catch(err => { if (err.name !== "AbortError" && err.name !== "view:goto-interrupted") throw err; });
+    } catch (err) {
+      console.error(err);
+      if (!old()) mapNote("Could not load the map: " + (err.message || err), true);
+    }
   }
 
   function buildCards() {

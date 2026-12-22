@@ -10,6 +10,7 @@
     prepare(raw)      tidies the raw records once, after loading
     options(data)     choices for the filter lists
     match(r, f, skip) does record r pass the filters f? (skip = { year: true } ignores the year)
+    where(data, f)    the same filters as a map filter for each layer: { layer: { sql, count } }
     summarise(data,f) every total and chart figure for the filters f
 
   Do not put records, site names or locations in this file: this repo is public.
@@ -77,6 +78,25 @@
     return inYear.length ? valueOf(inYear) : null;
   });
 
+  // Map filter for one layer, built from the values actually stored in the records each filter picks.
+  // Spelling variants and old year formats are therefore covered, and the map can't drift from the
+  // charts. cols = the field each filter uses in this layer; always = filters to apply even when not set.
+  function layerFilter(recs, cols, match, f, always, special) {
+    const parts = [];
+    for (const key of new Set([...always, ...Object.keys(f).filter(k => f[k])])) {
+      const own = special?.(key);
+      if (own) { parts.push(own); continue; }
+      const picked = recs.filter(r => match(r, { [key]: f[key] }));
+      if (!cols[key]) { if (!picked.length) parts.push("1=0"); continue; }   // this layer doesn't record it
+      parts.push(inList(cols[key], picked.map(r => r.src[cols[key]])));
+    }
+    return { sql: parts.join(" AND ") || "1=1", count: recs.filter(r => match(r, f)).length };
+  }
+  function inList(field, values) {
+    const list = [...new Set(values.filter(v => v != null))].map(v => typeof v === "number" ? v : "'" + String(v).replace(/'/g, "''") + "'");
+    return list.length ? `${field} IN (${list.join(",")})` : "1=0";
+  }
+
   const AGE_LABELS = ["Adult (A)", "Juvenile (J)", "Seedling (S)"];
   const AGE_OPTIONS = [{ value: "A", text: "Adult" }, { value: "J", text: "Juvenile" }, { value: "S", text: "Seedling" }];
   const ageCode = v => String(v || "").trim().toUpperCase();
@@ -138,14 +158,19 @@
   // raw = { ground_points: [...], ground_lines: [...], ... }, lookup = { code: species name }
   function prepareBios(raw, lookup) {
     let recs = [];
+    const cols = {};   // the field each filter uses, per layer
     for (const bucket in BIOS_GEOM) {
       const rows = (raw[bucket] || []).map(trimmed), geom = BIOS_GEOM[bucket];
       const codeField = F.code.find(k => rows.some(r => k in r));
-      for (const r of rows) {
+      const col = names => names.find(k => rows.some(r => k in r));
+      cols[bucket] = { year: col(F.year), contractor: col(F.cont), area: col(F.area), species: codeField, programme: col(F.project),
+                       baseSite: col(["BaseSiteID", "baseSiteID"]), activity: col(F.activity), age: geom === "point" ? col(F.age) : undefined,
+                       A: col(F.adult), J: col(F.juvenile), S: col(F.seedling) };
+      for (const [i, r] of rows.entries()) {
         const code = isBlank(r[codeField]) ? "" : String(r[codeField]);
         const contractor = str(r, F.cont);
         const out = {
-          bucket, geom, oid: r.OBJECTID,
+          bucket, geom, oid: r.OBJECTID, src: raw[bucket][i],
           Programme: programmeOf(str(r, F.project).trim()),
           FinYr: finYear(str(r, F.year)),
           Area: AREA_ALIAS[str(r, F.area)] || str(r, F.area),
@@ -176,7 +201,7 @@
     // Class goes by species name, taken from the first record with that name.
     const classes = {};
     for (const r of recs) if (r.Species && !(r.Species in classes)) classes[r.Species] = speciesClass(r.SpeciesID);
-    return { recs, classes, years: unique(recs.map(r => r.FinYr)) };
+    return { recs, classes, cols, years: unique(recs.map(r => r.FinYr)) };
   }
 
   const optionsBios = d => ({
@@ -199,6 +224,22 @@
     if (f.baseSite && !r.BaseSiteID.toLowerCase().includes(f.baseSite.trim().toLowerCase())) return false;
     if (f.age && r.geom === "point" && !(r.ages ? r.ages[f.age] > 0 : r.Age === f.age)) return false;
     return true;
+  }
+
+  function whereBios(d, f) {
+    const out = {};
+    for (const bucket in BIOS_GEOM) {
+      const recs = d.recs.filter(r => r.bucket === bucket), cols = d.cols[bucket];
+      // Aerial points have a count per age class instead of one age class, and surveys don't count.
+      const special = key => {
+        if (key !== "age" || BIOS_GEOM[bucket] !== "point" || cols.age || !cols[f.age]) return null;
+        const survey = cols.activity && inList(cols.activity, recs.map(r => r.src[cols.activity]).filter(v => /^\s*survey\s*$/i.test(v)));
+        return `${cols[f.age]} > 0` + (survey && survey !== "1=0" ? ` AND (${cols.activity} IS NULL OR NOT ${survey})` : "");
+      };
+      // Programme always applies: work outside the two programmes isn't shown.
+      out[bucket] = layerFilter(recs, cols, matchBios, f, ["programme"], special);
+    }
+    return out;
   }
 
   function summariseBios(d, f) {
@@ -263,8 +304,8 @@
 
   // raw = { points: [...], tracks: [...] }
   function prepareBiod(raw) {
-    const points = (raw.points || []).map(r => ({ ...trimmed(r), bucket: "points", geom: "point", oid: r.OBJECTID }));
-    const tracks = (raw.tracks || []).map(r => ({ ...trimmed(r), bucket: "tracks", geom: "line", oid: r.OBJECTID }));
+    const points = (raw.points || []).map(r => ({ ...trimmed(r), bucket: "points", geom: "point", oid: r.OBJECTID, src: r }));
+    const tracks = (raw.tracks || []).map(r => ({ ...trimmed(r), bucket: "tracks", geom: "line", oid: r.OBJECTID, src: r }));
     setContractors([...points, ...tracks]);
     return {
       plants: points.filter(r => !isAnimal(r)),
@@ -300,6 +341,15 @@
       if (f.age && ageCode(r.Age_class) !== f.age) return false;
     }
     return true;
+  }
+
+  function whereBiod(d, f) {
+    const cols = { year: "FinYr", contractor: "Cont_name", site: "SiteID", programme: "ProgrammeType", activity: "ActivityType" };
+    const points = [...d.plants, ...d.animals].filter(r => !r.fromComment);   // comment counts have no point on the map
+    return {
+      points: layerFilter(points, { ...cols, species: "SpeciesID", age: "Age_class" }, matchBiod, f, []),
+      tracks: layerFilter(d.tracks, cols, matchBiod, f, [])
+    };
   }
 
   function summariseBiod(d, f) {
@@ -343,11 +393,11 @@
   root.Rules = {
     bios: {
       fields: Object.fromEntries(Object.keys(BIOS_GEOM).map(b => [b, BIOS_FIELDS])), exactFields: false,
-      prepare: prepareBios, options: optionsBios, match: matchBios, summarise: summariseBios
+      prepare: prepareBios, options: optionsBios, match: matchBios, where: whereBios, summarise: summariseBios
     },
     biod: {
       fields: BIOD_FIELDS, exactFields: true,
-      prepare: prepareBiod, options: optionsBiod, match: matchBiod, summarise: summariseBiod
+      prepare: prepareBiod, options: optionsBiod, match: matchBiod, where: whereBiod, summarise: summariseBiod
     }
   };
 })(typeof window !== "undefined" ? window : globalThis);
